@@ -7,30 +7,30 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { LoginForm } from "./components/auth/LoginForm";
 import { DashboardLayout } from "./components/layout/DashboardLayout";
 import Dashboard from "./pages/Dashboard";
+import ProfilDesa from "./pages/master/ProfilDesa";
 import Kegiatan from "./pages/master/Kegiatan";
 import Supplier from "./pages/master/Supplier";
-import Users from "./pages/master/Users";
 import RAB from "./pages/RAB";
-import Pesanan from "./pages/Pesanan";
-import Pekerja from "./pages/Pekerja";
 import Laporan from "./pages/Laporan";
 import Pengaturan from "./pages/Pengaturan";
 
 const queryClient = new QueryClient();
 
 const App = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(
+  !!localStorage.getItem("token")
+  );
 
-  const handleLogin = (username: string, password: string) => {
-    // Simple demo authentication
-    if (username === "admin" && password === "admin") {
-      setIsAuthenticated(true);
-    }
+  const handleLogin = (username: string, token: string) => {
+  localStorage.setItem("token", token);
+  setIsAuthenticated(true);
   };
 
   const handleLogout = () => {
-    setIsAuthenticated(false);
+  localStorage.removeItem("token");
+  setIsAuthenticated(false);
   };
+
 
   if (!isAuthenticated) {
     return (
@@ -54,12 +54,10 @@ const App = () => {
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/master/profildesa" element={<ProfilDesa />} />
               <Route path="/master/kegiatan" element={<Kegiatan />} />
               <Route path="/master/supplier" element={<Supplier />} />
-              <Route path="/master/users" element={<Users />} />
               <Route path="/rab" element={<RAB />} />
-              <Route path="/pesanan" element={<Pesanan />} />
-              <Route path="/pekerja" element={<Pekerja />} />
               <Route path="/laporan" element={<Laporan />} />
               <Route path="/pengaturan" element={<Pengaturan />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

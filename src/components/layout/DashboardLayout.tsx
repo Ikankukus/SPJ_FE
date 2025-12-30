@@ -28,7 +28,7 @@ export function DashboardLayout({ children, onLogout }: DashboardLayoutProps) {
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <User className="h-4 w-4" />
-                <span>Admin User</span>
+                <span>Admin Desa</span>
               </div>
               <Button variant="outline" size="sm" onClick={onLogout}>
                 Logout

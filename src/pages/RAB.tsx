@@ -1,392 +1,539 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {  Card, CardContent, CardDescription, CardHeader, CardTitle,} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Plus, Search, Edit, Trash2, Calculator, FileText, Eye } from "lucide-react";
+import { Plus, Eye, Trash2, Calculator,Filter, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-interface RABItem {
+/* ================= 
+    TYPES 
+================= */
+
+interface Proyek {
   id: number;
-  nama_item: string;
-  jumlah: number;
-  satuan: string;
-  harga_satuan: number;
-  total: number;
+  nama_proyek: string;
+  anggaran_proyek: number;
+  tgl_mulai_proyek: string;
+  tgl_selesai_proyek: string;
 }
 
-interface RAB {
+interface Supplier {
   id: number;
-  kode_kegiatan: string;
-  nama_kegiatan: string;
-  tanggal_buat: string;
-  status: 'draft' | 'approved' | 'active';
-  total_anggaran: number;
-  items: RABItem[];
-  keterangan: string;
+  nama_supplier: string;
 }
 
-const mockRAB: RAB[] = [
-  {
-    id: 1,
-    kode_kegiatan: "KEG001",
-    nama_kegiatan: "Pembangunan Jalan Desa",
-    tanggal_buat: "2024-01-15",
-    status: "active",
-    total_anggaran: 500000000,
-    keterangan: "RAB untuk pembangunan jalan utama desa sepanjang 2 km",
-    items: [
-      {
-        id: 1,
-        nama_item: "Semen Portland 50kg",
-        jumlah: 1000,
-        satuan: "sak",
-        harga_satuan: 65000,
-        total: 65000000
-      },
-      {
-        id: 2,
-        nama_item: "Pasir Beton",
-        jumlah: 500,
-        satuan: "m3",
-        harga_satuan: 150000,
-        total: 75000000
-      }
-    ]
-  },
-  {
-    id: 2,
-    kode_kegiatan: "KEG002",
-    nama_kegiatan: "Renovasi Balai Desa",
-    tanggal_buat: "2024-02-01",
-    status: "draft",
-    total_anggaran: 200000000,
-    keterangan: "RAB untuk renovasi balai desa",
-    items: []
-  }
-];
+interface Material {
+  id: number;
+  nama_material: string;
+  satuan_material: string;
+  harga_material: number;
+  total_material: number;
+}
 
-const statusColors = {
-  draft: "bg-yellow-100 text-yellow-800",
-  approved: "bg-blue-100 text-blue-800",
-  active: "bg-green-100 text-green-800"
-};
+interface Pesanan {
+  id: number;
+  total_harga: number;
+  proyek: Proyek;
+  supplier: Supplier;
+  materials: Material[];
+}
+
+/* ================= 
+    CONFIG 
+================= */
+
+const API_URL = "http://localhost:8000/api";
+const getToken = () => localStorage.getItem("token");
+
+/* ================= 
+    COMPONENT 
+================= */
 
 export default function RAB() {
-  const [rab, setRab] = useState<RAB[]>(mockRAB);
-  const [selectedRAB, setSelectedRAB] = useState<RAB | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [isRABDialogOpen, setIsRABDialogOpen] = useState(false);
-  const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
-  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
-  const [editingRAB, setEditingRAB] = useState<RAB | null>(null);
-  const [editingItem, setEditingItem] = useState<RABItem | null>(null);
   const { toast } = useToast();
 
-  const [rabForm, setRabForm] = useState({
-    kode_kegiatan: "",
-    nama_kegiatan: "",
-    keterangan: "",
-    status: "draft" as 'draft' | 'approved' | 'active'
+  const [rabList, setRabList] = useState<Pesanan[]>([]);
+  const [proyeks, setProyeks] = useState<Proyek[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [selectedRAB, setSelectedRAB] = useState<Pesanan | null>(null);
+  
+  const currentYear = new Date().getFullYear().toString();
+  const [selectedYear, setSelectedYear] = useState<string>(currentYear);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+  const [createYear, setCreateYear] = useState<string>(currentYear);
+
+  const [openCreate, setOpenCreate] = useState(false);
+  const [openDetail, setOpenDetail] = useState(false);
+  const [openAddMaterial, setOpenAddMaterial] = useState(false);
+  const [openEditMaterial, setOpenEditMaterial] = useState(false);
+
+  const [materialEdit, setMaterialEdit] = useState<Material | null>(null);
+
+  const [form, setForm] = useState({ proyek_id: "", supplier_id: "" });
+
+  const [materialForm, setMaterialForm] = useState({
+    nama_material: "",
+    satuan_material: "",
+    harga_material: "",
+    total_material: "",
   });
 
-  const [itemForm, setItemForm] = useState({
-    nama_item: "",
-    jumlah: 0,
-    satuan: "",
-    harga_satuan: 0
-  });
+  const headers = {
+    Authorization: `Bearer ${getToken()}`,
+    "Content-Type": "application/json",
+  };
 
-  const filteredRAB = rab.filter(item =>
-    item.nama_kegiatan.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.kode_kegiatan.toLowerCase().includes(searchTerm.toLowerCase())
+  /* ================= 
+      FETCH 
+  ================= */
+
+  const fetchAll = async () => {
+    const [rabRes, proyekRes, supplierRes] = await Promise.all([
+      fetch(`${API_URL}/pesanans`, { headers }),
+      fetch(`${API_URL}/proyeks`, { headers }),
+      fetch(`${API_URL}/suppliers`, { headers }),
+    ]);
+
+    setRabList(await rabRes.json());
+    setProyeks(await proyekRes.json());
+    setSuppliers(await supplierRes.json());
+  };
+
+  const refreshDetailRAB = async (id: number) => {
+    const res = await fetch(`${API_URL}/pesanans/${id}`, { headers });
+    setSelectedRAB(await res.json());
+    fetchAll();
+  };
+
+  useEffect(() => {
+    fetchAll();
+  }, []);
+
+  /* ================= 
+      HELPER 
+  ================= */
+
+  const hitungTotalPesanan = (materials: Material[]) =>
+  materials.reduce(
+    (sum, m) => sum + m.harga_material * m.total_material,
+    0
   );
 
-  const handleRABSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (editingRAB) {
-      setRab(prev => prev.map(item => 
-        item.id === editingRAB.id 
-          ? { 
-              ...item, 
-              ...rabForm,
-              total_anggaran: item.items.reduce((sum, rabItem) => sum + rabItem.total, 0)
-            }
-          : item
-      ));
-      toast({
-        title: "RAB Diperbarui",
-        description: "Data RAB berhasil diperbarui",
-      });
-    } else {
-      const newRAB: RAB = {
-        ...rabForm,
-        id: Math.max(...rab.map(r => r.id)) + 1,
-        tanggal_buat: new Date().toISOString().split('T')[0],
-        total_anggaran: 0,
-        items: []
-      };
-      setRab(prev => [...prev, newRAB]);
-      toast({
-        title: "RAB Dibuat",
-        description: "RAB baru berhasil dibuat",
-      });
-    }
-    
-    resetRABForm();
+    const updateTotalPesanan = async (pesananId: number, total: number) => {
+    await fetch(`${API_URL}/pesanans/${pesananId}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        total_harga: total,
+      }),
+    });
   };
 
-  const handleItemSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
+  const formatRupiah = (n: number) =>
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+    }).format(n);
+
+  /* ================= 
+      RAB 
+  ================= */
+
+  const handleCreate = async () => {
+    await fetch(`${API_URL}/pesanans`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(form),
+    });
+
+    toast({ title: "RAB dibuat" });
+    setOpenCreate(false);
+    setForm({ proyek_id: "", supplier_id: "" });
+    fetchAll();
+  };
+
+  const handleDelete = async (id: number) => {
+    await fetch(`${API_URL}/pesanans/${id}`, {
+      method: "DELETE",
+      headers,
+    });
+
+    toast({ title: "RAB dihapus" });
+    fetchAll();
+  };
+
+  /* ================= 
+      MATERIAL 
+  ================= */
+
+  const handleAddMaterial = async () => {
     if (!selectedRAB) return;
-    
-    const total = itemForm.jumlah * itemForm.harga_satuan;
-    
-    if (editingItem) {
-      setRab(prev => prev.map(rabItem => 
-        rabItem.id === selectedRAB.id 
+
+    await fetch(`${API_URL}/materials`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        pesanan_id: selectedRAB.id,
+        nama_material: materialForm.nama_material,
+        satuan_material: materialForm.satuan_material,
+        harga_material: Number(materialForm.harga_material),
+        total_material: Number(materialForm.total_material),
+      }),
+    });
+
+    const newMaterials = [
+      ...selectedRAB.materials,
+      {
+        harga_material: Number(materialForm.harga_material),
+        total_material: Number(materialForm.total_material),
+      } as Material,
+    ];
+
+    const totalBaru = hitungTotalPesanan(newMaterials);
+
+    await updateTotalPesanan(selectedRAB.id, totalBaru);
+
+    toast({ title: "Material ditambahkan" });
+
+    setOpenAddMaterial(false);
+    setMaterialForm({
+      nama_material: "",
+      satuan_material: "",
+      harga_material: "",
+      total_material: "",
+    });
+
+    refreshDetailRAB(selectedRAB.id);
+  };
+
+
+  const handleEditMaterial = async () => {
+    if (!materialEdit || !selectedRAB) return;
+
+    await fetch(`${API_URL}/materials/${materialEdit.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        nama_material: materialForm.nama_material,
+        satuan_material: materialForm.satuan_material,
+        harga_material: Number(materialForm.harga_material),
+        total_material: Number(materialForm.total_material),
+      }),
+    });
+
+   const totalBaru = hitungTotalPesanan(
+      selectedRAB.materials.map((m) =>
+        m.id === materialEdit.id
           ? {
-              ...rabItem,
-              items: rabItem.items.map(item => 
-                item.id === editingItem.id 
-                  ? { ...itemForm, id: editingItem.id, total }
-                  : item
-              ),
-              total_anggaran: rabItem.items.reduce((sum, item) => 
-                item.id === editingItem.id ? sum + total : sum + item.total, 0
-              )
+              ...m,
+              harga_material: Number(materialForm.harga_material),
+              total_material: Number(materialForm.total_material),
             }
-          : rabItem
-      ));
-      toast({
-        title: "Item RAB Diperbarui",
-        description: "Item RAB berhasil diperbarui",
-      });
-    } else {
-      const newItem: RABItem = {
-        ...itemForm,
-        id: Math.max(0, ...selectedRAB.items.map(item => item.id)) + 1,
-        total
-      };
-      
-      setRab(prev => prev.map(rabItem => 
-        rabItem.id === selectedRAB.id 
-          ? {
-              ...rabItem,
-              items: [...rabItem.items, newItem],
-              total_anggaran: rabItem.total_anggaran + total
-            }
-          : rabItem
-      ));
-      
-      toast({
-        title: "Item RAB Ditambahkan",
-        description: "Item baru berhasil ditambahkan ke RAB",
-      });
-    }
+          : m
+      )
+    );
     
-    resetItemForm();
+    await updateTotalPesanan(selectedRAB.id, totalBaru);
+
+    toast({ title: "Material diperbarui" });
+
+    setOpenEditMaterial(false);
+    setMaterialEdit(null);
+
+    refreshDetailRAB(selectedRAB.id);
   };
 
-  const handleViewRAB = (rabData: RAB) => {
-    setSelectedRAB(rabData);
-    setIsViewDialogOpen(true);
-  };
 
-  const handleEditRAB = (rabData: RAB) => {
-    setEditingRAB(rabData);
-    setRabForm({
-      kode_kegiatan: rabData.kode_kegiatan,
-      nama_kegiatan: rabData.nama_kegiatan,
-      keterangan: rabData.keterangan,
-      status: rabData.status
-    });
-    setIsRABDialogOpen(true);
-  };
-
-  const handleDeleteRAB = (id: number) => {
-    setRab(prev => prev.filter(item => item.id !== id));
-    toast({
-      title: "RAB Dihapus",
-      description: "Data RAB berhasil dihapus",
-    });
-  };
-
-  const handleEditItem = (item: RABItem) => {
-    setEditingItem(item);
-    setItemForm({
-      nama_item: item.nama_item,
-      jumlah: item.jumlah,
-      satuan: item.satuan,
-      harga_satuan: item.harga_satuan
-    });
-    setIsItemDialogOpen(true);
-  };
-
-  const handleDeleteItem = (itemId: number) => {
+  const handleDeleteMaterial = async (id: number) => {
     if (!selectedRAB) return;
-    
-    const itemToDelete = selectedRAB.items.find(item => item.id === itemId);
-    if (!itemToDelete) return;
-    
-    setRab(prev => prev.map(rabItem => 
-      rabItem.id === selectedRAB.id 
-        ? {
-            ...rabItem,
-            items: rabItem.items.filter(item => item.id !== itemId),
-            total_anggaran: rabItem.total_anggaran - itemToDelete.total
-          }
-        : rabItem
-    ));
-    
-    // Update selected RAB for the view
-    setSelectedRAB(prev => prev ? {
-      ...prev,
-      items: prev.items.filter(item => item.id !== itemId),
-      total_anggaran: prev.total_anggaran - itemToDelete.total
-    } : null);
-    
-    toast({
-      title: "Item Dihapus",
-      description: "Item RAB berhasil dihapus",
+
+    await fetch(`${API_URL}/materials/${id}`, {
+      method: "DELETE",
+      headers,
     });
+
+    const totalBaru = hitungTotalPesanan(
+      selectedRAB.materials.filter((m) => m.id !== id)
+    );
+
+    await updateTotalPesanan(selectedRAB.id, totalBaru);
+
+    toast({ title: "Material dihapus" });
+    refreshDetailRAB(selectedRAB.id);
   };
 
-  const resetRABForm = () => {
-    setRabForm({
-      kode_kegiatan: "",
-      nama_kegiatan: "",
-      keterangan: "",
-      status: "draft"
-    });
-    setEditingRAB(null);
-    setIsRABDialogOpen(false);
-  };
+  /* ================= 
+      FILTER 
+  ================= */
 
-  const resetItemForm = () => {
-    setItemForm({
-      nama_item: "",
-      jumlah: 0,
-      satuan: "",
-      harga_satuan: 0
-    });
-    setEditingItem(null);
-    setIsItemDialogOpen(false);
-  };
+  const filteredRabList = rabList.filter((r) => {
+  const yearMatch =
+    !selectedYear ||
+    new Date(r.proyek.tgl_mulai_proyek)
+      .getFullYear()
+      .toString() === selectedYear;
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
-  };
+  const projectMatch =
+    !selectedProjectId ||
+    r.proyek.id === Number(selectedProjectId);
 
-  const totalRABActual = rab.reduce((sum, item) => sum + item.total_anggaran, 0);
-  const rabStats = {
-    total: rab.length,
-    draft: rab.filter(r => r.status === 'draft').length,
-    approved: rab.filter(r => r.status === 'approved').length,
-    active: rab.filter(r => r.status === 'active').length
-  };
+  return yearMatch && projectMatch;
+  });
+
+  const years = Array.from(
+    new Set(
+      proyeks.map((p) =>
+        new Date(p.tgl_mulai_proyek).getFullYear().toString()
+      )
+    )
+  ).sort((a, b) => Number(b) - Number(a));
+
+  const filteredProyeksByYear = createYear
+  ? proyeks.filter(
+      (p) =>
+        new Date(p.tgl_mulai_proyek).getFullYear().toString() === createYear
+    )
+  : proyeks;
+
+  const totalRABCount = filteredRabList.length;
+
+  const totalRABValue = filteredRabList.reduce(
+    (sum, r) => sum + (r.total_harga || 0),
+    0
+  );
+
+  const totalProjectBudget = filteredRabList.reduce(
+    (sum, r) => sum + (r.proyek.anggaran_proyek || 0),
+    0
+  );
+
+  /* ================= 
+      CETAK SURAT 
+  ================= */
+
+  const tanggalCetak = new Date().toLocaleDateString("id-ID", {
+  day: "2-digit",
+  month: "long",
+  year: "numeric",
+  });
+
+  const handlePrintSurat = (rab: Pesanan) => {
+    const total = rab.materials.reduce(
+      (sum, m) => sum + m.harga_material * m.total_material,
+      0
+    );
+
+  const html = `
+  <html>
+  <head>
+    <title>Surat Pesanan</title>
+    <style>
+      body { font-family: Arial; padding: 40px; }
+      h2 { text-align: center; }
+      table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+      th, td { border: 1px solid #000; padding: 8px; text-align: left; }
+      th { background: #f0f0f0; }
+      .right { text-align: right; }
+      .ttd { margin-top: 60px; display: flex; justify-content: space-between; }
+    </style>
+  </head>
+  <body>
+    <h2>SURAT PESANAN</h2>
+
+    <p><b>Proyek:</b> ${rab.proyek.nama_proyek}</p>
+    <p><b>Supplier:</b> ${rab.supplier.nama_supplier}</p>
+    <p>
+      <b>Tanggal Proyek:</b>
+      ${rab.proyek.tgl_mulai_proyek} s/d ${rab.proyek.tgl_selesai_proyek}
+    </p>
+    <p><b>Tanggal Cetak:</b> ${tanggalCetak}</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>Nama Material</th>
+          <th>Satuan</th>
+          <th>Harga</th>
+          <th>Qty</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rab.materials
+          .map(
+            (m, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${m.nama_material}</td>
+            <td>${m.satuan_material}</td>
+            <td class="right">${formatRupiah(m.harga_material)}</td>
+            <td>${m.total_material}</td>
+            <td class="right">${formatRupiah(
+              m.harga_material * m.total_material
+            )}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="5" class="right">TOTAL</th>
+          <th class="right">${formatRupiah(total)}</th>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="ttd">
+      <div>
+        <p>Disetujui,</p>
+        <br><br>
+        <p>______________________</p>
+      </div>
+      <div>
+        <p>Supplier,</p>
+        <br><br>
+        <p>${rab.supplier.nama_supplier}</p>
+      </div>
+    </div>
+
+    <script>
+      window.print();
+    </script>
+  </body>
+  </html>
+  `;
+
+  const win = window.open("", "_blank");
+  if (win) {
+    win.document.write(html);
+    win.document.close();
+  }
+};
+
+
+
+  /* ================= UI ================= */
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* ===== HEADER ===== */}
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">RAB Kegiatan</h2>
-          <p className="text-muted-foreground">
-            Kelola Rencana Anggaran Biaya untuk setiap kegiatan
-          </p>
+          <h2 className="text-3xl font-bold">RAB</h2>
+          <p className="text-muted-foreground">Rencana Anggaran Biaya</p>
         </div>
-        <Dialog open={isRABDialogOpen} onOpenChange={setIsRABDialogOpen}>
+
+        <Dialog
+          open={openCreate}
+          onOpenChange={(open) => {
+            setOpenCreate(open);
+            if (open) {
+              setCreateYear(currentYear);
+              setForm({ proyek_id: "", supplier_id: "" });
+            }
+          }}
+        >  
           <DialogTrigger asChild>
-            <Button className="gradient-primary" onClick={() => resetRABForm()}>
-              <Plus className="h-4 w-4 mr-2" />
-              Buat RAB Baru
+            <Button>
+              <Plus className="mr-2 h-4 w-4" /> Tambah RAB
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent>
             <DialogHeader>
-              <DialogTitle>
-                {editingRAB ? "Edit RAB" : "Buat RAB Baru"}
-              </DialogTitle>
-              <DialogDescription>
-                Lengkapi informasi dasar RAB kegiatan
-              </DialogDescription>
+              <DialogTitle>Buat RAB</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleRABSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="kode_kegiatan">Kode Kegiatan</Label>
-                  <Input
-                    id="kode_kegiatan"
-                    value={rabForm.kode_kegiatan}
-                    onChange={(e) => setRabForm(prev => ({ ...prev, kode_kegiatan: e.target.value }))}
-                    placeholder="KEG001"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="status">Status</Label>
-                  <Select value={rabForm.status} onValueChange={(value: any) => setRabForm(prev => ({ ...prev, status: value }))}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="approved">Approved</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="nama_kegiatan">Nama Kegiatan</Label>
-                <Input
-                  id="nama_kegiatan"
-                  value={rabForm.nama_kegiatan}
-                  onChange={(e) => setRabForm(prev => ({ ...prev, nama_kegiatan: e.target.value }))}
-                  placeholder="Nama kegiatan"
-                  required
-                />
+
+            <div className="space-y-4">
+            {/* Tahun + Proyek */}
+            <div className="grid grid-cols-[120px_1fr] gap-4">
+              {/* Pilih Tahun (sempit) */}
+              <div>
+                <Label>Tahun</Label>
+                <Select
+                  value={createYear}
+                  onValueChange={(v) => {
+                    setCreateYear(v);
+                    setForm({ ...form, proyek_id: "" }); // reset proyek
+                  }}
+                >
+                  <SelectTrigger className="w-[120px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {years.map((y) => (
+                      <SelectItem key={y} value={y}>
+                        {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="keterangan">Keterangan</Label>
-                <Textarea
-                  id="keterangan"
-                  value={rabForm.keterangan}
-                  onChange={(e) => setRabForm(prev => ({ ...prev, keterangan: e.target.value }))}
-                  placeholder="Deskripsi RAB"
-                  rows={3}
-                />
+              {/* Pilih Proyek */}
+              <div>
+                <Label>Proyek</Label>
+                <Select
+                  value={form.proyek_id}
+                  onValueChange={(v) => setForm({ ...form, proyek_id: v })}
+                  disabled={!createYear}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={createYear ? "Pilih proyek" : "Pilih tahun dulu"}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredProyeksByYear.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.nama_proyek}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
 
-              <div className="flex justify-end space-x-2 pt-4">
-                <Button type="button" variant="outline" onClick={resetRABForm}>
-                  Batal
-                </Button>
-                <Button type="submit" className="gradient-primary">
-                  {editingRAB ? "Perbarui" : "Simpan"}
-                </Button>
-              </div>
-            </form>
+            {/* Supplier */}
+            <div>
+              <Label>Supplier</Label>
+              <Select
+                onValueChange={(v) => setForm({ ...form, supplier_id: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Pilih supplier" />
+                </SelectTrigger>
+                <SelectContent>
+                  {suppliers.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.nama_supplier}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Tombol Simpan */}
+            <div className="flex justify-end">
+              <Button onClick={handleCreate} className="px-8">
+                Simpan
+              </Button>
+            </div>
+          </div>
+
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Statistics */}
+      {/* || STATUS RAB || */}
+      
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      {/* Total RAB */}
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center space-x-4">
@@ -394,13 +541,14 @@ export default function RAB() {
                 <Calculator className="h-6 w-6 text-primary" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{rabStats.total}</p>
+                <p className="text-2xl font-bold">{totalRABCount}</p>
                 <p className="text-sm font-medium">Total RAB</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Total Anggaran Proyek */}
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center space-x-4">
@@ -408,13 +556,16 @@ export default function RAB() {
                 <FileText className="h-6 w-6 text-yellow-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{rabStats.draft}</p>
-                <p className="text-sm font-medium">Draft</p>
+                <p className="text-lg font-bold">
+                  {formatRupiah(totalProjectBudget)}
+                </p>
+                <p className="text-sm font-medium">Total Anggaran Proyek</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Total Harga RAB */}
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center space-x-4">
@@ -422,105 +573,142 @@ export default function RAB() {
                 <Calculator className="h-6 w-6 text-green-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{rabStats.active}</p>
-                <p className="text-sm font-medium">Aktif</p>
+                <p className="text-lg font-bold">
+                  {formatRupiah(totalRABValue)}
+                </p>
+                <p className="text-sm font-medium">Total Penggunaan</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Sisa Anggaran */}
         <Card>
           <CardContent className="p-6">
             <div>
-              <p className="text-lg font-bold">{formatCurrency(totalRABActual)}</p>
-              <p className="text-sm font-medium">Total Anggaran</p>
+              <p className="text-lg font-bold">
+                {formatRupiah(totalProjectBudget - totalRABValue)}
+              </p>
+              <p className="text-sm font-medium">Sisa Anggaran</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Search */}
+
+      {/* ===== PENCARIAN RAB ===== */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Search className="h-5 w-5" />
-            Pencarian RAB
+            <Filter className="h-5 w-5" />
+            Filter RAB
           </CardTitle>
+          <CardDescription>
+            Cari proyek berdasarkan tahun dan nama proyek
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <Input
-            placeholder="Cari RAB berdasarkan nama kegiatan atau kode..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+          <div className="flex gap-3 items-center">
+
+            {/* Pilih Tahun */}
+            <div className="w-40">
+              <Select
+                value={selectedYear}
+                onValueChange={(v) => {
+                  setSelectedYear(v);
+                  setSelectedProjectId(""); // reset proyek saat ganti tahun
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Pilih Tahun" />
+                </SelectTrigger>
+                <SelectContent>
+                  {years.map((y) => (
+                    <SelectItem key={y} value={y}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Pilih Proyek */}
+            <Select
+              value={selectedProjectId}
+              onValueChange={setSelectedProjectId}
+              disabled={!selectedYear}
+            >
+              <SelectTrigger className="flex-1">
+                <SelectValue
+                  placeholder={
+                    selectedYear
+                      ? "Pilih proyek"
+                      : "Pilih tahun terlebih dahulu"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {proyeks
+                  .filter(
+                    (p) =>
+                      new Date(p.tgl_mulai_proyek)
+                        .getFullYear()
+                        .toString() === selectedYear
+                  )
+                  .map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.nama_proyek}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
         </CardContent>
       </Card>
 
-      {/* RAB Table */}
+
+      {/* ===== LIST RAB ===== */}
       <Card>
         <CardHeader>
-          <CardTitle>Daftar RAB Kegiatan</CardTitle>
-          <CardDescription>
-            Total: {filteredRAB.length} RAB
-          </CardDescription>
+          <CardTitle>Daftar RAB</CardTitle>
+          <CardDescription>Daftar Rencana Anggaran Biaya</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Kode</TableHead>
-                <TableHead>Nama Kegiatan</TableHead>
-                <TableHead>Tanggal</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Total Anggaran</TableHead>
-                <TableHead>Items</TableHead>
+                <TableHead>Proyek</TableHead>
+                <TableHead>Supplier</TableHead>
+                <TableHead>Total Penggunaan Sementara</TableHead>
                 <TableHead>Aksi</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredRAB.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-mono">{item.kode_kegiatan}</TableCell>
+              {filteredRabList.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.proyek.nama_proyek}</TableCell>
+                  <TableCell>{r.supplier.nama_supplier}</TableCell>
                   <TableCell>
-                    <div>
-                      <p className="font-medium">{item.nama_kegiatan}</p>
-                      <p className="text-sm text-muted-foreground">{item.keterangan}</p>
-                    </div>
+                    <Badge>{formatRupiah(r.total_harga)}</Badge>
                   </TableCell>
-                  <TableCell>{new Date(item.tanggal_buat).toLocaleDateString('id-ID')}</TableCell>
-                  <TableCell>
-                    <Badge className={statusColors[item.status]}>
-                      {item.status.toUpperCase()}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {formatCurrency(item.total_anggaran)}
-                  </TableCell>
-                  <TableCell>{item.items.length} item(s)</TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleViewRAB(item)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEditRAB(item)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeleteRAB(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                  <TableCell className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSelectedRAB(r);
+                        setOpenDetail(true);
+                      }}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDelete(r.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -529,165 +717,202 @@ export default function RAB() {
         </CardContent>
       </Card>
 
-      {/* View RAB Detail Dialog */}
-      <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
-        <DialogContent className="max-w-6xl max-h-[80vh] overflow-auto">
+      {/* ===== DETAIL RAB ===== */}
+      <Dialog open={openDetail} onOpenChange={setOpenDetail}>
+        <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Detail RAB: {selectedRAB?.nama_kegiatan}</DialogTitle>
-            <DialogDescription>
-              Kode: {selectedRAB?.kode_kegiatan} | Status: {selectedRAB?.status}
-            </DialogDescription>
+            <DialogTitle>Detail RAB</DialogTitle>
           </DialogHeader>
-          
+
           {selectedRAB && (
-            <div className="space-y-6">
-              {/* RAB Info */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Total Anggaran</Label>
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(selectedRAB.total_anggaran)}</p>
-                </div>
-                <div>
-                  <Label>Jumlah Item</Label>
-                  <p className="text-2xl font-bold">{selectedRAB.items.length}</p>
-                </div>
-              </div>
-
-              {/* Add Item Button */}
+            <>
               <div className="flex justify-between items-center">
-                <h4 className="text-lg font-semibold">Item RAB</h4>
-                <Dialog open={isItemDialogOpen} onOpenChange={setIsItemDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button onClick={() => resetItemForm()}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Tambah Item
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>
-                        {editingItem ? "Edit Item RAB" : "Tambah Item RAB"}
-                      </DialogTitle>
-                    </DialogHeader>
-                    <form onSubmit={handleItemSubmit} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="nama_item">Nama Item</Label>
-                        <Input
-                          id="nama_item"
-                          value={itemForm.nama_item}
-                          onChange={(e) => setItemForm(prev => ({ ...prev, nama_item: e.target.value }))}
-                          placeholder="Nama material/item"
-                          required
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="jumlah">Jumlah</Label>
-                          <Input
-                            id="jumlah"
-                            type="number"
-                            value={itemForm.jumlah}
-                            onChange={(e) => setItemForm(prev => ({ ...prev, jumlah: Number(e.target.value) }))}
-                            placeholder="0"
-                            required
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="satuan">Satuan</Label>
-                          <Input
-                            id="satuan"
-                            value={itemForm.satuan}
-                            onChange={(e) => setItemForm(prev => ({ ...prev, satuan: e.target.value }))}
-                            placeholder="kg, m3, unit, dll"
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="harga_satuan">Harga Satuan (Rp)</Label>
-                        <Input
-                          id="harga_satuan"
-                          type="number"
-                          value={itemForm.harga_satuan}
-                          onChange={(e) => setItemForm(prev => ({ ...prev, harga_satuan: Number(e.target.value) }))}
-                          placeholder="0"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>Total</Label>
-                        <p className="text-lg font-semibold text-primary">
-                          {formatCurrency(itemForm.jumlah * itemForm.harga_satuan)}
-                        </p>
-                      </div>
-
-                      <div className="flex justify-end space-x-2 pt-4">
-                        <Button type="button" variant="outline" onClick={resetItemForm}>
-                          Batal
-                        </Button>
-                        <Button type="submit" className="gradient-primary">
-                          {editingItem ? "Perbarui" : "Tambah"}
-                        </Button>
-                      </div>
-                    </form>
-                  </DialogContent>
-                </Dialog>
+              <div>
+                <p><b>Proyek:</b> {selectedRAB.proyek.nama_proyek}</p>
+                <p><b>Supplier:</b> {selectedRAB.supplier.nama_supplier}</p>
+                <p><b>Total:</b> {formatRupiah(selectedRAB.total_harga)}</p>
               </div>
 
-              {/* Items Table */}
+              <div className="flex gap-2">
+                <Button onClick={() => setOpenAddMaterial(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Tambah Material
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={() => handlePrintSurat(selectedRAB)}
+                >
+                  <FileText className="mr-2 h-4 w-4" /> Cetak Surat
+                </Button>
+              </div>
+            </div>
+
+
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Nama Item</TableHead>
-                    <TableHead>Jumlah</TableHead>
+                    <TableHead>Material</TableHead>
                     <TableHead>Satuan</TableHead>
-                    <TableHead>Harga Satuan</TableHead>
+                    <TableHead>Harga</TableHead>
+                    <TableHead>Qty</TableHead>
                     <TableHead>Total</TableHead>
                     <TableHead>Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
+
                 <TableBody>
-                  {selectedRAB.items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.nama_item}</TableCell>
-                      <TableCell>{item.jumlah}</TableCell>
-                      <TableCell>{item.satuan}</TableCell>
-                      <TableCell>{formatCurrency(item.harga_satuan)}</TableCell>
-                      <TableCell className="font-medium">{formatCurrency(item.total)}</TableCell>
+                  {selectedRAB.materials.map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell>{m.nama_material}</TableCell>
+                      <TableCell>{m.satuan_material}</TableCell>
+                      <TableCell>{formatRupiah(m.harga_material)}</TableCell>
+                      <TableCell>{m.total_material}</TableCell>
                       <TableCell>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEditItem(item)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDeleteItem(item.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        {formatRupiah(
+                          m.harga_material * m.total_material
+                        )}
+                      </TableCell>
+                      <TableCell className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setMaterialEdit(m);
+                            setMaterialForm({
+                              nama_material: m.nama_material,
+                              satuan_material: m.satuan_material,
+                              harga_material: String(m.harga_material),
+                              total_material: String(m.total_material),
+                            });
+                            setOpenEditMaterial(true);
+                          }}
+                        >
+                          ✏️
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => handleDeleteMaterial(m.id)}
+                        >
+                          🗑
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
-                  {selectedRAB.items.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                        Belum ada item RAB. Klik "Tambah Item" untuk menambahkan.
-                      </TableCell>
-                    </TableRow>
-                  )}
                 </TableBody>
               </Table>
-            </div>
+            </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== ADD MATERIAL ===== */}
+      <Dialog open={openAddMaterial} onOpenChange={setOpenAddMaterial}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Tambah Material</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <Input
+              placeholder="Nama Material"
+              value={materialForm.nama_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  nama_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              placeholder="Satuan"
+              value={materialForm.satuan_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  satuan_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              type="number"
+              placeholder="Harga"
+              value={materialForm.harga_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  harga_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              type="number"
+              placeholder="Qty"
+              value={materialForm.total_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  total_material: e.target.value,
+                })
+              }
+            />
+            <Button onClick={handleAddMaterial} className="w-full">
+              Simpan
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== EDIT MATERIAL ===== */}
+      <Dialog open={openEditMaterial} onOpenChange={setOpenEditMaterial}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Material</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <Input
+              value={materialForm.nama_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  nama_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              value={materialForm.satuan_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  satuan_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              type="number"
+              value={materialForm.harga_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  harga_material: e.target.value,
+                })
+              }
+            />
+            <Input
+              type="number"
+              value={materialForm.total_material}
+              onChange={(e) =>
+                setMaterialForm({
+                  ...materialForm,
+                  total_material: e.target.value,
+                })
+              }
+            />
+            <Button onClick={handleEditMaterial} className="w-full">
+              Update
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

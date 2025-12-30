@@ -1,4 +1,5 @@
 import { useState } from "react";
+import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Building2, Lock, User } from "lucide-react";
 
 interface LoginFormProps {
-  onLogin: (username: string, password: string) => void;
+  onLogin: (username: string, token: string) => void;
 }
 
 export function LoginForm({ onLogin }: LoginFormProps) {
@@ -18,7 +19,7 @@ export function LoginForm({ onLogin }: LoginFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!username || !password) {
       toast({
         title: "Error Login",
@@ -29,24 +30,43 @@ export function LoginForm({ onLogin }: LoginFormProps) {
     }
 
     setIsLoading(true);
-    
-    // Simulate login process
-    setTimeout(() => {
-      if (username === "admin" && password === "admin") {
-        onLogin(username, password);
-        toast({
-          title: "Login Berhasil",
-          description: "Selamat datang di Sistem Manajemen RAB",
-        });
-      } else {
-        toast({
-          title: "Login Gagal",
-          description: "Username atau password salah",
-          variant: "destructive",
-        });
+
+    try {
+      const response = await axios.post("http://localhost:8000/api/auth/login", {
+        username,
+        password,
+      });
+      
+      console.log("DEBUG RESPONSE:", response.data);
+
+      const token = response.data.access_token;
+
+      if (!token) {
+        throw new Error("Token tidak ditemukan di response backend.");
       }
-      setIsLoading(false);
-    }, 1000);
+
+      // Simpan token ke localStorage
+      localStorage.setItem("token", token);
+
+      toast({
+        title: "Login Berhasil",
+        description: "Selamat datang di Sistem Manajemen RAB",
+      });
+
+      // Beri token ke parent component
+      onLogin(username, token);
+
+    } catch (err: any) {
+      console.error("Login Error:", err);
+
+      toast({
+        title: "Login Gagal",
+        description: err.response?.data?.message || "Username atau password salah",
+        variant: "destructive",
+      });
+    }
+
+    setIsLoading(false);
   };
 
   return (
@@ -65,6 +85,7 @@ export function LoginForm({ onLogin }: LoginFormProps) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
+            
             <div className="space-y-2">
               <Label htmlFor="username">Username</Label>
               <div className="relative">
@@ -80,7 +101,7 @@ export function LoginForm({ onLogin }: LoginFormProps) {
                 />
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
               <div className="relative">
@@ -96,7 +117,7 @@ export function LoginForm({ onLogin }: LoginFormProps) {
                 />
               </div>
             </div>
-            
+
             <Button
               type="submit"
               className="w-full gradient-primary hover:opacity-90 transition-smooth"
@@ -105,10 +126,6 @@ export function LoginForm({ onLogin }: LoginFormProps) {
               {isLoading ? "Memproses..." : "Masuk"}
             </Button>
           </form>
-          
-          <div className="mt-6 text-center text-sm text-muted-foreground">
-            <p>Demo: username = admin, password = admin</p>
-          </div>
         </CardContent>
       </Card>
     </div>

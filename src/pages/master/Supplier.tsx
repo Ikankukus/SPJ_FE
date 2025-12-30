@@ -1,168 +1,198 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Search, Edit, Trash2, Building2, Phone, Mail, MapPin } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Building2, Mail, Phone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
+/* ===============================
+   TYPES
+================================ */
 interface Supplier {
   id: number;
-  kode: string;
-  nama: string;
-  alamat: string;
-  telepon: string;
-  email: string;
-  kontak_person: string;
-  status: 'aktif' | 'nonaktif';
-  kategori: string;
+  nama_supplier: string;
+  nama_pemilik: string;
+  email_supplier: string;
+  no_hp_supplier: string;
+  alamat_supplier: string;
 }
 
-const mockSupplier: Supplier[] = [
-  {
-    id: 1,
-    kode: "SUP001",
-    nama: "PT Maju Konstruksi",
-    alamat: "Jl. Pembangunan No. 45, Jakarta Selatan",
-    telepon: "021-7654321",
-    email: "info@majukonstruksi.co.id",
-    kontak_person: "Budi Santoso",
-    status: "aktif",
-    kategori: "Konstruksi"
-  },
-  {
-    id: 2,
-    kode: "SUP002",
-    nama: "CV Sumber Material",
-    alamat: "Jl. Industri No. 12, Bekasi",
-    telepon: "021-8765432",
-    email: "sales@sumbermaterial.com",
-    kontak_person: "Siti Nurhaliza",
-    status: "aktif",
-    kategori: "Material"
-  }
-];
-
+/* ===============================
+   COMPONENT
+================================ */
 export default function Supplier() {
-  const [supplier, setSupplier] = useState<Supplier[]>(mockSupplier);
+  const { toast } = useToast();
+  const token = localStorage.getItem("token");
+
+  /* ===============================
+     STATE
+  ================================ */
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-  const { toast } = useToast();
 
-  const [formData, setFormData] = useState<{
-    kode: string;
-    nama: string;
-    alamat: string;
-    telepon: string;
-    email: string;
-    kontak_person: string;
-    status: 'aktif' | 'nonaktif';
-    kategori: string;
-  }>({
-    kode: "",
-    nama: "",
-    alamat: "",
-    telepon: "",
-    email: "",
-    kontak_person: "",
-    status: "aktif",
-    kategori: ""
+  const [formData, setFormData] = useState({
+    nama_supplier: "",
+    nama_pemilik: "",
+    email_supplier: "",
+    no_hp_supplier: "",
+    alamat_supplier: "",
   });
 
-  const filteredSupplier = supplier.filter(item =>
-    item.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.kode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.kategori.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  /* ===============================
+     FETCH DATA
+  ================================ */
+  const fetchSuppliers = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/suppliers", {
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (editingSupplier) {
-      setSupplier(prev => prev.map(item => 
-        item.id === editingSupplier.id 
-          ? { ...formData, id: editingSupplier.id }
-          : item
-      ));
-      toast({
-        title: "Supplier Diperbarui",
-        description: "Data supplier berhasil diperbarui",
-      });
-    } else {
-      const newSupplier = {
-        ...formData,
-        id: Math.max(...supplier.map(s => s.id)) + 1
-      };
-      setSupplier(prev => [...prev, newSupplier]);
-      toast({
-        title: "Supplier Ditambahkan",
-        description: "Supplier baru berhasil ditambahkan",
-      });
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+
+      const data = await res.json();
+      setSuppliers(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Fetch suppliers error:", error);
+      setSuppliers([]);
     }
-    
-    resetForm();
   };
 
-  const handleEdit = (item: Supplier) => {
-    setEditingSupplier(item);
-    setFormData({
-      kode: item.kode,
-      nama: item.nama,
-      alamat: item.alamat,
-      telepon: item.telepon,
-      email: item.email,
-      kontak_person: item.kontak_person,
-      status: item.status,
-      kategori: item.kategori
-    });
-    setIsDialogOpen(true);
-  };
+  useEffect(() => {
+    fetchSuppliers();
+  }, [token]);
 
-  const handleDelete = (id: number) => {
-    setSupplier(prev => prev.filter(item => item.id !== id));
-    toast({
-      title: "Supplier Dihapus",
-      description: "Data supplier berhasil dihapus",
-    });
-  };
-
+  /* ===============================
+     FORM HANDLER
+  ================================ */
   const resetForm = () => {
     setFormData({
-      kode: "",
-      nama: "",
-      alamat: "",
-      telepon: "",
-      email: "",
-      kontak_person: "",
-      status: "aktif",
-      kategori: ""
+      nama_supplier: "",
+      nama_pemilik: "",
+      email_supplier: "",
+      no_hp_supplier: "",
+      alamat_supplier: "",
     });
     setEditingSupplier(null);
     setIsDialogOpen(false);
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const url = editingSupplier
+      ? `http://localhost:8000/api/suppliers/${editingSupplier.id}`
+      : "http://localhost:8000/api/suppliers";
+
+    const method = editingSupplier ? "PUT" : "POST";
+
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(formData),
+      });
+
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+
+      toast({
+        title: editingSupplier ? "Supplier Diperbarui" : "Supplier Ditambahkan",
+        description: editingSupplier
+          ? "Data supplier berhasil diperbarui."
+          : "Supplier baru berhasil ditambahkan.",
+      });
+
+      await fetchSuppliers();
+      resetForm();
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Terjadi kesalahan saat menyimpan data.",
+      });
+    }
+  };
+
+  const handleEdit = (item: Supplier) => {
+    setEditingSupplier(item);
+    setFormData({
+      nama_supplier: item.nama_supplier,
+      nama_pemilik: item.nama_pemilik,
+      email_supplier: item.email_supplier,
+      no_hp_supplier: item.no_hp_supplier,
+      alamat_supplier: item.alamat_supplier,
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleDelete = async (id: number) => {
+    try {
+      const res = await fetch(`http://localhost:8000/api/suppliers/${id}`, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+
+      setSuppliers((prev) => prev.filter((s) => s.id !== id));
+
+      toast({
+        title: "Supplier Dihapus",
+        description: "Data supplier berhasil dihapus.",
+      });
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Gagal menghapus data.",
+      });
+    }
+  };
+
+  /* ===============================
+     FILTER
+  ================================ */
+  const filteredSuppliers = suppliers.filter((item) =>
+    item.nama_supplier.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.nama_pemilik.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.email_supplier.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.no_hp_supplier.includes(searchTerm)
+  );
+
+  /* ===============================
+     RENDER
+  ================================ */
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Master Data Supplier</h2>
-          <p className="text-muted-foreground">
-            Kelola data supplier dan vendor
-          </p>
+          <p className="text-muted-foreground">Kelola data supplier dan vendor</p>
         </div>
+
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="gradient-primary" onClick={() => resetForm()}>
+            <Button className="gradient-primary" onClick={resetForm}>
               <Plus className="h-4 w-4 mr-2" />
               Tambah Supplier
             </Button>
           </DialogTrigger>
+
           <DialogContent className="max-w-2xl">
             <DialogHeader>
               <DialogTitle>
@@ -172,101 +202,68 @@ export default function Supplier() {
                 Lengkapi form untuk {editingSupplier ? "memperbarui" : "menambahkan"} data supplier
               </DialogDescription>
             </DialogHeader>
+
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="kode">Kode Supplier</Label>
-                  <Input
-                    id="kode"
-                    value={formData.kode}
-                    onChange={(e) => setFormData(prev => ({ ...prev, kode: e.target.value }))}
-                    placeholder="SUP001"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="status">Status</Label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as 'aktif' | 'nonaktif' }))}
-                    className="w-full px-3 py-2 border border-input rounded-md text-sm"
-                  >
-                    <option value="aktif">Aktif</option>
-                    <option value="nonaktif">Non-aktif</option>
-                  </select>
-                </div>
-              </div>
-              
               <div className="space-y-2">
-                <Label htmlFor="nama">Nama Supplier</Label>
+                <Label>Nama Supplier</Label>
                 <Input
-                  id="nama"
-                  value={formData.nama}
-                  onChange={(e) => setFormData(prev => ({ ...prev, nama: e.target.value }))}
-                  placeholder="PT/CV Nama Supplier"
+                  value={formData.nama_supplier}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, nama_supplier: e.target.value }))
+                  }
                   required
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="kategori">Kategori</Label>
+                <Label>Nama Pemilik / Kontak Person</Label>
                 <Input
-                  id="kategori"
-                  value={formData.kategori}
-                  onChange={(e) => setFormData(prev => ({ ...prev, kategori: e.target.value }))}
-                  placeholder="Konstruksi, Material, Jasa, dll"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="alamat">Alamat</Label>
-                <Textarea
-                  id="alamat"
-                  value={formData.alamat}
-                  onChange={(e) => setFormData(prev => ({ ...prev, alamat: e.target.value }))}
-                  placeholder="Alamat lengkap supplier"
-                  rows={3}
+                  value={formData.nama_pemilik}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, nama_pemilik: e.target.value }))
+                  }
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="telepon">Telepon</Label>
+                  <Label>Email</Label>
                   <Input
-                    id="telepon"
-                    value={formData.telepon}
-                    onChange={(e) => setFormData(prev => ({ ...prev, telepon: e.target.value }))}
-                    placeholder="021-1234567"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
                     type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                    placeholder="email@supplier.com"
+                    value={formData.email_supplier}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, email_supplier: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Telepon</Label>
+                  <Input
+                    value={formData.no_hp_supplier}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, no_hp_supplier: e.target.value }))
+                    }
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="kontak_person">Kontak Person</Label>
-                <Input
-                  id="kontak_person"
-                  value={formData.kontak_person}
-                  onChange={(e) => setFormData(prev => ({ ...prev, kontak_person: e.target.value }))}
-                  placeholder="Nama kontak person"
+                <Label>Alamat</Label>
+                <Textarea
+                  rows={3}
+                  value={formData.alamat_supplier}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, alamat_supplier: e.target.value }))
+                  }
                   required
                 />
               </div>
 
-              <div className="flex justify-end space-x-2 pt-4">
+              <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={resetForm}>
                   Batal
                 </Button>
@@ -289,84 +286,57 @@ export default function Supplier() {
         </CardHeader>
         <CardContent>
           <Input
-            placeholder="Cari supplier, kode, atau kategori..."
+            placeholder="Cari supplier, pemilik, email, atau telepon..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </CardContent>
       </Card>
 
-      {/* Data Table */}
+      {/* Table */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5" />
             Daftar Supplier
           </CardTitle>
-          <CardDescription>
-            Total: {filteredSupplier.length} supplier
-          </CardDescription>
+          <CardDescription>Total: {filteredSuppliers.length} supplier</CardDescription>
         </CardHeader>
+
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Kode</TableHead>
-                <TableHead>Nama Supplier</TableHead>
-                <TableHead>Kategori</TableHead>
+                <TableHead>Nama Toko</TableHead>
+                <TableHead>Nama Pemilik</TableHead>
+                <TableHead>Alamat</TableHead>
                 <TableHead>Kontak</TableHead>
-                <TableHead>Status</TableHead>
                 <TableHead>Aksi</TableHead>
               </TableRow>
             </TableHeader>
+
             <TableBody>
-              {filteredSupplier.map((item) => (
+              {filteredSuppliers.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="font-mono">{item.kode}</TableCell>
-                  <TableCell>
-                    <div>
-                      <p className="font-medium">{item.nama}</p>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <MapPin className="h-3 w-3" />
-                        <span className="truncate max-w-xs">{item.alamat}</span>
-                      </div>
+                  <TableCell className="font-medium">{item.nama_supplier}</TableCell>
+                  <TableCell>{item.nama_pemilik}</TableCell>
+                  <TableCell>{item.alamat_supplier}</TableCell>
+                  <TableCell className="text-sm space-y-1">
+                    <div className="flex items-center gap-1">
+                      <Phone className="h-3 w-3" />
+                      {item.no_hp_supplier}
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{item.kategori}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1 text-sm">
-                        <Phone className="h-3 w-3" />
-                        {item.telepon}
-                      </div>
-                      <div className="flex items-center gap-1 text-sm">
-                        <Mail className="h-3 w-3" />
-                        {item.email}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{item.kontak_person}</p>
+                    <div className="flex items-center gap-1">
+                      <Mail className="h-3 w-3" />
+                      {item.email_supplier}
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge className={item.status === 'aktif' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}>
-                      {item.status.toUpperCase()}
-                    </Badge>
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEdit(item)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => handleEdit(item)}>
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDelete(item.id)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => handleDelete(item.id)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>

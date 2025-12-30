@@ -1,338 +1,387 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { useEffect, useState } from "react";
 import { Plus, Search, Edit, Trash2, FileText, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle,} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,} from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 
+/* =========================
+   Interface
+========================= */
 interface Kegiatan {
   id: number;
-  kode: string;
-  nama: string;
-  deskripsi: string;
-  pelaksana: string;
-  status: 'draft' | 'aktif' | 'selesai';
-  tanggal_mulai: string;
-  tanggal_selesai: string;
-  anggaran: number;
+  jenis_proyek: string;
+  nama_proyek: string;
+  lokasi_proyek: string;
+  pelaksana_proyek: string;
+  anggaran_proyek: number;
+  tgl_mulai_proyek: string;
+  tgl_selesai_proyek: string;
 }
 
-const mockKegiatan: Kegiatan[] = [
-  {
-    id: 1,
-    kode: "KEG001",
-    nama: "Pembangunan Jalan Desa",
-    deskripsi: "Pembangunan jalan utama desa sepanjang 2 km",
-    pelaksana: "Tim Infrastruktur",
-    status: "aktif",
-    tanggal_mulai: "2024-01-15",
-    tanggal_selesai: "2024-06-30",
-    anggaran: 500000000
-  },
-  {
-    id: 2,
-    kode: "KEG002", 
-    nama: "Renovasi Balai Desa",
-    deskripsi: "Perbaikan dan renovasi balai desa untuk pelayanan masyarakat",
-    pelaksana: "Tim Pembangunan",
-    status: "draft",
-    tanggal_mulai: "2024-03-01",
-    tanggal_selesai: "2024-08-30",
-    anggaran: 200000000
-  }
-];
-
-const statusColors = {
-  draft: "bg-yellow-100 text-yellow-800",
-  aktif: "bg-green-100 text-green-800", 
-  selesai: "bg-blue-100 text-blue-800"
+/* =========================
+   Konstanta
+========================= */
+const STATUS_COLORS: Record<string, string> = {
+  persiapan: "bg-yellow-100 text-yellow-800",
+  "dalam pengerjaan": "bg-green-100 text-green-800",
+  selesai: "bg-blue-100 text-blue-800",
 };
 
+const API_URL = "http://localhost:8000/api/proyeks";
+
+/* =========================
+   Component
+========================= */
 export default function Kegiatan() {
-  const [kegiatan, setKegiatan] = useState<Kegiatan[]>(mockKegiatan);
+  const { toast } = useToast();
+  const token = localStorage.getItem("token");
+
+  /* ===== State ===== */
+  const [kegiatan, setKegiatan] = useState<Kegiatan[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingKegiatan, setEditingKegiatan] = useState<Kegiatan | null>(null);
-  const { toast } = useToast();
+  const [editing, setEditing] = useState<Kegiatan | null>(null);
 
-  const [formData, setFormData] = useState<{
-    kode: string;
-    nama: string;
-    deskripsi: string;
-    pelaksana: string;
-    status: 'draft' | 'aktif' | 'selesai';
-    tanggal_mulai: string;
-    tanggal_selesai: string;
-    anggaran: number;
-  }>({
-    kode: "",
-    nama: "",
-    deskripsi: "",
-    pelaksana: "",
-    status: "draft",
-    tanggal_mulai: "",
-    tanggal_selesai: "",
-    anggaran: 0
+  const currentYear = new Date().getFullYear().toString();
+  const [selectedYear, setSelectedYear] = useState<string>(currentYear);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+
+  const [formData, setFormData] = useState({
+    jenis_proyek: "",
+    nama_proyek: "",
+    lokasi_proyek: "",
+    pelaksana_proyek: "",
+    anggaran_proyek: null as number | null,
+    tgl_mulai_proyek: "",
+    tgl_selesai_proyek: "",
   });
 
-  const filteredKegiatan = kegiatan.filter(item =>
-    item.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.kode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.pelaksana.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (editingKegiatan) {
-      setKegiatan(prev => prev.map(item => 
-        item.id === editingKegiatan.id 
-          ? { ...formData, id: editingKegiatan.id }
-          : item
-      ));
-      toast({
-        title: "Kegiatan Diperbarui",
-        description: "Data kegiatan berhasil diperbarui",
-      });
-    } else {
-      const newKegiatan = {
-        ...formData,
-        id: Math.max(...kegiatan.map(k => k.id)) + 1
-      };
-      setKegiatan(prev => [...prev, newKegiatan]);
-      toast({
-        title: "Kegiatan Ditambahkan",
-        description: "Kegiatan baru berhasil ditambahkan",
-      });
-    }
-    
-    resetForm();
-  };
-
-  const handleEdit = (item: Kegiatan) => {
-    setEditingKegiatan(item);
-    setFormData({
-      kode: item.kode,
-      nama: item.nama,
-      deskripsi: item.deskripsi,
-      pelaksana: item.pelaksana,
-      status: item.status,
-      tanggal_mulai: item.tanggal_mulai,
-      tanggal_selesai: item.tanggal_selesai,
-      anggaran: item.anggaran
+  /* =========================
+     Helper Fetch
+  ========================= */
+  const authFetch = (url: string, options: RequestInit = {}) =>
+    fetch(url, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...(options.headers || {}),
+      },
     });
-    setIsDialogOpen(true);
+
+  /* =========================
+     Fetch Data
+  ========================= */
+  useEffect(() => {
+    const fetchProyeks = async () => {
+      try {
+        const res = await authFetch(API_URL);
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        const data = await res.json();
+        setKegiatan(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error("Fetch Proyeks error:", error);
+        setKegiatan([]);
+      }
+    };
+
+    fetchProyeks();
+  }, [token]);
+
+  /* =========================
+     Helper Logic
+  ========================= */
+  const getStatus = (mulai: string, selesai: string) => {
+    const today = new Date();
+    if (today < new Date(mulai)) return "persiapan";
+    if (today > new Date(selesai)) return "selesai";
+    return "dalam pengerjaan";
   };
 
-  const handleDelete = (id: number) => {
-    setKegiatan(prev => prev.filter(item => item.id !== id));
-    toast({
-      title: "Kegiatan Dihapus",
-      description: "Data kegiatan berhasil dihapus",
-    });
-  };
+  const formatCurrency = (amount: number) =>
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      minimumFractionDigits: 0,
+    }).format(amount);
 
+  /* =========================
+     Handle Form
+  ========================= */
   const resetForm = () => {
+    setEditing(null);
     setFormData({
-      kode: "",
-      nama: "",
-      deskripsi: "",
-      pelaksana: "",
-      status: "draft",
-      tanggal_mulai: "",
-      tanggal_selesai: "",
-      anggaran: 0
+      jenis_proyek: "",
+      nama_proyek: "",
+      lokasi_proyek: "",
+      pelaksana_proyek: "",
+      anggaran_proyek: 0,
+      tgl_mulai_proyek: "",
+      tgl_selesai_proyek: "",
     });
-    setEditingKegiatan(null);
     setIsDialogOpen(false);
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) {
+      toast({ title: "Error", description: "User tidak login." });
+      return;
+    }
+
+    const url = editing ? `${API_URL}/${editing.id}` : API_URL;
+    const method = editing ? "PUT" : "POST";
+
+    try {
+      const res = await authFetch(url, {
+        method,
+        body: JSON.stringify(formData),
+      });
+      if (!res.ok) throw new Error("Gagal menyimpan data");
+
+      toast({
+        title: editing ? "Berhasil Memperbarui" : "Berhasil Menambah",
+      });
+
+      const refresh = await authFetch(API_URL);
+      setKegiatan(await refresh.json());
+      resetForm();
+    } catch (error) {
+      console.error(error);
+      toast({ title: "Error", description: "Terjadi kesalahan saat menyimpan data." });
+    }
   };
 
+  const handleEdit = (item: Kegiatan) => {
+    setEditing(item);
+    setFormData({ ...item });
+    setIsDialogOpen(true);
+  };
+
+  const handleDelete = async (id: number) => {
+    try {
+      await authFetch(`${API_URL}/${id}`, { method: "DELETE" });
+      setKegiatan((prev) => prev.filter((item) => item.id !== id));
+      toast({ title: "Data berhasil dihapus." });
+    } catch (error) {
+      console.error(error);
+      toast({ title: "Error", description: "Gagal menghapus data." });
+    }
+  };
+
+  /* =========================
+     Filter Data
+  ========================= */
+  const years = Array.from(
+    new Set(
+      kegiatan.map((p) =>
+        new Date(p.tgl_mulai_proyek).getFullYear().toString()
+      )
+    )
+  ).sort((a, b) => Number(b) - Number(a));
+
+  const filteredProjectsByYear = selectedYear
+    ? kegiatan.filter(
+        (p) =>
+          new Date(p.tgl_mulai_proyek)
+            .getFullYear()
+            .toString() === selectedYear
+      )
+    : kegiatan;
+
+  const filteredKegiatan = kegiatan.filter((item) => {
+    const searchMatch =
+      !searchTerm ||
+      item.nama_proyek.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.jenis_proyek.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.pelaksana_proyek.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const yearMatch =
+      !selectedYear ||
+      new Date(item.tgl_mulai_proyek).getFullYear().toString() === selectedYear;
+
+    const projectMatch =
+      !selectedProjectId || item.id.toString() === selectedProjectId;
+
+    return searchMatch && yearMatch && projectMatch;
+  });
+
+  // ===============================
+  //  Render UI
+  // ===============================
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Master Data Kegiatan</h2>
-          <p className="text-muted-foreground">
-            Kelola data kegiatan dan assign pelaksana
-          </p>
+          <p className="text-muted-foreground">Kelola data kegiatan berdasarkan proyek yang terdaftar.</p>
         </div>
+
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="gradient-primary" onClick={() => resetForm()}>
+            <Button className="gradient-primary" onClick={resetForm}>
               <Plus className="h-4 w-4 mr-2" />
               Tambah Kegiatan
             </Button>
           </DialogTrigger>
+
           <DialogContent className="max-w-2xl">
             <DialogHeader>
-              <DialogTitle>
-                {editingKegiatan ? "Edit Kegiatan" : "Tambah Kegiatan Baru"}
-              </DialogTitle>
+              <DialogTitle>{editing ? "Edit Kegiatan" : "Tambah Kegiatan Baru"}</DialogTitle>
               <DialogDescription>
-                Lengkapi form untuk {editingKegiatan ? "memperbarui" : "menambahkan"} data kegiatan
+                Lengkapi form untuk {editing ? "memperbarui" : "menambahkan"} data kegiatan.
               </DialogDescription>
             </DialogHeader>
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="kode">Kode Kegiatan</Label>
+                <div>
+                  <Label>Jenis Proyek</Label>
                   <Input
-                    id="kode"
-                    value={formData.kode}
-                    onChange={(e) => setFormData(prev => ({ ...prev, kode: e.target.value }))}
-                    placeholder="KEG001"
+                    value={formData.jenis_proyek}
+                    onChange={(e) => setFormData({ ...formData, jenis_proyek: e.target.value })}
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="status">Status</Label>
-                  <Select value={formData.status} onValueChange={(value: any) => setFormData(prev => ({ ...prev, status: value }))}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="aktif">Aktif</SelectItem>
-                      <SelectItem value="selesai">Selesai</SelectItem>
-                    </SelectContent>
-                  </Select>
+
+                <div>
+                  <Label>Nama Proyek</Label>
+                  <Input
+                    value={formData.nama_proyek}
+                    onChange={(e) => setFormData({ ...formData, nama_proyek: e.target.value })}
+                    required
+                  />
                 </div>
               </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="nama">Nama Kegiatan</Label>
+
+              <div>
+                <Label>Lokasi</Label>
                 <Input
-                  id="nama"
-                  value={formData.nama}
-                  onChange={(e) => setFormData(prev => ({ ...prev, nama: e.target.value }))}
-                  placeholder="Masukkan nama kegiatan"
+                  value={formData.lokasi_proyek}
+                  onChange={(e) => setFormData({ ...formData, lokasi_proyek: e.target.value })}
                   required
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="deskripsi">Deskripsi</Label>
-                <Textarea
-                  id="deskripsi"
-                  value={formData.deskripsi}
-                  onChange={(e) => setFormData(prev => ({ ...prev, deskripsi: e.target.value }))}
-                  placeholder="Deskripsi detail kegiatan"
-                  rows={3}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="pelaksana">Pelaksana</Label>
+              <div>
+                <Label>Pelaksana</Label>
                 <Input
-                  id="pelaksana"
-                  value={formData.pelaksana}
-                  onChange={(e) => setFormData(prev => ({ ...prev, pelaksana: e.target.value }))}
-                  placeholder="Tim atau nama pelaksana"
+                  value={formData.pelaksana_proyek}
+                  onChange={(e) => setFormData({ ...formData, pelaksana_proyek: e.target.value })}
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="tanggal_mulai">Tanggal Mulai</Label>
+                <div>
+                  <Label>Tanggal Mulai</Label>
                   <Input
-                    id="tanggal_mulai"
                     type="date"
-                    value={formData.tanggal_mulai}
-                    onChange={(e) => setFormData(prev => ({ ...prev, tanggal_mulai: e.target.value }))}
+                    value={formData.tgl_mulai_proyek}
+                    onChange={(e) => setFormData({ ...formData, tgl_mulai_proyek: e.target.value })}
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="tanggal_selesai">Tanggal Selesai</Label>
+
+                <div>
+                  <Label>Tanggal Selesai</Label>
                   <Input
-                    id="tanggal_selesai"
                     type="date"
-                    value={formData.tanggal_selesai}
-                    onChange={(e) => setFormData(prev => ({ ...prev, tanggal_selesai: e.target.value }))}
+                    value={formData.tgl_selesai_proyek}
+                    onChange={(e) => setFormData({ ...formData, tgl_selesai_proyek: e.target.value })}
                     required
                   />
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="anggaran">Anggaran (Rp)</Label>
+              <div>
+                <Label>Anggaran (Rp)</Label>
                 <Input
-                  id="anggaran"
                   type="number"
-                  value={formData.anggaran}
-                  onChange={(e) => setFormData(prev => ({ ...prev, anggaran: Number(e.target.value) }))}
-                  placeholder="0"
-                  required
+                  value={formData.anggaran_proyek ?? ""}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      anggaran_proyek: e.target.value === ""
+                        ? null
+                        : Number(e.target.value),
+                    })
+                  }
                 />
               </div>
 
               <div className="flex justify-end space-x-2 pt-4">
-                <Button type="button" variant="outline" onClick={resetForm}>
-                  Batal
-                </Button>
-                <Button type="submit" className="gradient-primary">
-                  {editingKegiatan ? "Perbarui" : "Simpan"}
-                </Button>
+                <Button type="button" variant="outline" onClick={resetForm}>Batal</Button>
+                <Button type="submit" className="gradient-primary">{editing ? "Perbarui" : "Simpan"}</Button>
               </div>
             </form>
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Search and Filter */}
+      {/* Search */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Search className="h-5 w-5" />
-            Pencarian & Filter
+            <Search className="h-5 w-5" /> Pencarian
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-4">
+          <div className="flex gap-3 items-center">
+            {/* Pilih Tahun */}
+            <div className="w-40">
+              <Select value={selectedYear} onValueChange={setSelectedYear}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Pilih Tahun" />
+                </SelectTrigger>
+                <SelectContent>
+                  {years.map((y) => (
+                    <SelectItem key={y} value={y}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Pilih Proyek */}
             <div className="flex-1">
-              <Input
-                placeholder="Cari kegiatan, kode, atau pelaksana..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+              <Select value={selectedProjectId} onValueChange={setSelectedProjectId} disabled={!selectedYear}>
+                <SelectTrigger>
+                  <SelectValue placeholder={selectedYear ? "Pilih proyek" : "Pilih tahun dulu"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {filteredProjectsByYear.map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.nama_proyek}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Data Table */}
+      {/* TABEL */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" />
-            Daftar Kegiatan
-          </CardTitle>
-          <CardDescription>
-            Total: {filteredKegiatan.length} kegiatan
-          </CardDescription>
+          <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" /> Daftar Kegiatan</CardTitle>
+          <CardDescription>Total: {filteredKegiatan.length} kegiatan</CardDescription>
         </CardHeader>
+
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Kode</TableHead>
-                <TableHead>Nama Kegiatan</TableHead>
+                <TableHead>Nama Proyek</TableHead>
                 <TableHead>Pelaksana</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Periode</TableHead>
@@ -340,54 +389,47 @@ export default function Kegiatan() {
                 <TableHead>Aksi</TableHead>
               </TableRow>
             </TableHeader>
+
             <TableBody>
-              {filteredKegiatan.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-mono">{item.kode}</TableCell>
-                  <TableCell>
-                    <div>
-                      <p className="font-medium">{item.nama}</p>
-                      <p className="text-sm text-muted-foreground">{item.deskripsi}</p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Users className="h-4 w-4 text-muted-foreground" />
-                      {item.pelaksana}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge className={statusColors[item.status]}>
-                      {item.status.toUpperCase()}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {new Date(item.tanggal_mulai).toLocaleDateString('id-ID')} - 
-                    {new Date(item.tanggal_selesai).toLocaleDateString('id-ID')}
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {formatCurrency(item.anggaran)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEdit(item)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDelete(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {filteredKegiatan.map((item) => {
+                const status = getStatus(item.tgl_mulai_proyek, item.tgl_selesai_proyek);
+
+                return (
+                  <TableRow key={item.id}>
+                    <TableCell className="font-medium">{item.nama_proyek}</TableCell>
+
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4 text-muted-foreground" />
+                        {item.pelaksana_proyek}
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <Badge className={STATUS_COLORS[status]}>{status.toUpperCase()}</Badge>
+                    </TableCell>
+
+                    <TableCell>
+                      {new Date(item.tgl_mulai_proyek).toLocaleDateString("id-ID")} -{" "}
+                      {new Date(item.tgl_selesai_proyek).toLocaleDateString("id-ID")}
+                    </TableCell>
+
+                    <TableCell>{formatCurrency(item.anggaran_proyek)}</TableCell>
+
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => handleEdit(item)}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+
+                        <Button variant="outline" size="sm" onClick={() => handleDelete(item.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>

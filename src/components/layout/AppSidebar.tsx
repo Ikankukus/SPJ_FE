@@ -21,7 +21,8 @@ import {
   Building2,
   Calculator,
   HardHat,
-  LogOut
+  LogOut,
+  Landmark
 } from "lucide-react";
 
 const navigationItems = [
@@ -34,6 +35,11 @@ const navigationItems = [
 
 const masterDataItems = [
   {
+  title: "Profil Desa",
+  url: "/master/profildesa",
+  icon: Landmark,
+  },
+  {
     title: "Kegiatan",
     url: "/master/kegiatan",
     icon: FileText,
@@ -43,11 +49,11 @@ const masterDataItems = [
     url: "/master/supplier",
     icon: Building2,
   },
-  {
-    title: "User & Role",
-    url: "/master/users",
-    icon: Users,
-  },
+  // {
+  //   title: "User & Role",
+  //   url: "/master/users",
+  //   icon: Users,
+  // },
 ];
 
 const operationalItems = [
@@ -56,16 +62,16 @@ const operationalItems = [
     url: "/rab",
     icon: Calculator,
   },
-  {
-    title: "Surat Pesanan",
-    url: "/pesanan",
-    icon: ShoppingCart,
-  },
-  {
-    title: "Pekerja",
-    url: "/pekerja",
-    icon: HardHat,
-  },
+  // {
+  //   title: "Surat Pesanan",
+  //   url: "/pesanan",
+  //   icon: ShoppingCart,
+  // },
+  // {
+  //   title: "Pekerja",
+  //   url: "/pekerja",
+  //   icon: HardHat,
+  // },
   {
     title: "Laporan & Cetak",
     url: "/laporan",
